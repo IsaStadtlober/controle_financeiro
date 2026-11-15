@@ -42,6 +42,20 @@ def lista(request):
         n_atrasadas=Count("pk", filter=Q(vencimento__lt=hoje)),
         semana=Sum("valor", filter=Q(vencimento__gte=hoje, vencimento__lte=hoje + timedelta(days=7))),
     )
+
+    # Quinzenas do mês atual: contas ainda em aberto, separadas pelo salário que vai pagá-las.
+    # Salário do dia 1  -> contas que vencem do dia 1 ao 14
+    # Salário do dia 15 -> contas que vencem do dia 15 ao fim do mês
+    do_mes = ContaPagar.objects.filter(
+        pago_em__isnull=True,
+        vencimento__year=hoje.year,
+        vencimento__month=hoje.month,
+    )
+    resumo.update(
+        quinzena1=do_mes.filter(vencimento__day__lte=14).aggregate(t=Sum("valor"))["t"],
+        quinzena2=do_mes.filter(vencimento__day__gte=15).aggregate(t=Sum("valor"))["t"],
+    )
+
     pagina = Paginator(qs, 25).get_page(request.GET.get("pagina"))
     return render(
         request,

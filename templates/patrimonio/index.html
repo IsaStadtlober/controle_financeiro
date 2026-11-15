@@ -62,7 +62,7 @@
     <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
       <div class="flex items-center justify-between mb-4">
         <h3 class="font-bold text-base">Saldos por Conta</h3>
-        <a href="/admin/contas/conta/" class="text-xs text-brand-600 hover:underline">Gerenciar contas</a>
+        <a href="{% url 'contas:lista' %}" class="text-xs text-brand-600 hover:underline">Gerenciar contas</a>
       </div>
       <div class="space-y-3">
         {% for item in comp.por_conta %}
@@ -92,7 +92,7 @@
         <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700/50 gap-3">
           <div class="min-w-0">
             <span class="font-semibold text-sm block truncate">{{ inv.nome }}</span>
-            <span class="text-xs text-slate-400">{{ inv.get_tipo_display }} • Aplicado: {{ inv.valor_aplicado|brl }} • {{ inv.atualizado_em|date:"d/m/Y" }}</span>
+            <span class="text-xs text-slate-400">{{ inv.get_tipo_display }}{% if inv.conta %} • {{ inv.conta.nome }}{% endif %} • Aplicado: {{ inv.valor_aplicado|brl }} • {{ inv.atualizado_em|date:"d/m/Y" }}</span>
           </div>
           <div class="text-right shrink-0">
             <span class="font-bold text-sm block">{{ inv.valor_atual|brl }}</span>
@@ -108,9 +108,56 @@
     </div>
   </div>
 
+  <!-- Aportes e retiradas -->
+  <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+      <div>
+        <h3 class="font-bold text-base">Aportes e Retiradas</h3>
+        <span class="text-xs text-slate-400">Transferências que entram ou saem das contas de investimento</span>
+      </div>
+      <div class="flex items-center gap-6 text-sm">
+        <div>
+          <span class="text-xs text-slate-400 block">Total aportado</span>
+          <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ movimentos.aportes|brl }}</span>
+        </div>
+        <div>
+          <span class="text-xs text-slate-400 block">Total retirado</span>
+          <span class="font-bold text-amber-600 dark:text-amber-400">{{ movimentos.retiradas|brl }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="divide-y divide-slate-100 dark:divide-slate-700/50">
+      {% for m in movimentos.itens %}
+      <div class="py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center space-x-3 min-w-0">
+          {% if m.sentido == "aporte" %}
+            <div class="w-9 h-9 shrink-0 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-sm" title="Aporte"><i class="fa-solid fa-arrow-down"></i></div>
+          {% elif m.sentido == "retirada" %}
+            <div class="w-9 h-9 shrink-0 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center text-sm" title="Retirada"><i class="fa-solid fa-arrow-up"></i></div>
+          {% else %}
+            <div class="w-9 h-9 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-500 flex items-center justify-center text-sm" title="Entre contas de investimento"><i class="fa-solid fa-right-left"></i></div>
+          {% endif %}
+          <div class="min-w-0">
+            <p class="text-sm font-semibold leading-tight truncate">
+              {% if m.sentido == "aporte" %}Aporte{% elif m.sentido == "retirada" %}Retirada{% else %}Transferência interna{% endif %}
+              <span class="font-normal text-slate-400">• {{ m.lancamento.conta.nome }} → {{ m.lancamento.conta_destino.nome }}</span>
+            </p>
+            <span class="text-xs text-slate-400">{{ m.lancamento.data|date:"d/m/Y" }}{% if m.lancamento.descricao %} • {{ m.lancamento.descricao }}{% endif %}</span>
+          </div>
+        </div>
+        <span class="font-bold text-sm shrink-0 {% if m.sentido == 'aporte' %}text-emerald-600 dark:text-emerald-400{% elif m.sentido == 'retirada' %}text-amber-600 dark:text-amber-400{% endif %}">
+          {% if m.sentido == "aporte" %}+{% elif m.sentido == "retirada" %}-{% endif %}{{ m.lancamento.valor|brl }}
+        </span>
+      </div>
+      {% empty %}
+      <p class="text-xs text-slate-400 py-4 text-center">Nenhuma transferência de ou para contas de investimento.</p>
+      {% endfor %}
+    </div>
+  </div>
+
   <p class="text-xs text-slate-400">
-    Como é calculado: o saldo de cada conta vem dos lançamentos. O patrimônio soma todas as contas ativas com o valor atual dos investimentos cadastrados.
-    Atenção: se o dinheiro de uma conta do tipo “Investimento” também estiver cadastrado como posição, ele é contado duas vezes. Mantenha na conta só o que ainda não virou posição.
+    Como é calculado: o saldo de cada conta vem dos lançamentos. O patrimônio soma as contas ativas com o valor atual dos investimentos cadastrados.
+    Para o mesmo dinheiro não ser contado duas vezes, ligue cada investimento à sua conta (campo “Conta / corretora”): o valor aplicado dele sai do saldo da conta e passa a valer o valor atual.
   </p>
 </div>
 

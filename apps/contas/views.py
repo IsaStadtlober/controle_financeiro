@@ -22,6 +22,7 @@ def index(request):
             "comp": comp,
             "cobertura": patrimonio.cobertura_da_reserva(comp["reserva"]),
             "investimentos": Investimento.objects.select_related("conta"),
+            "movimentos": patrimonio.movimentos_investimento(),
             "ultimo_registro": PatrimonioHistorico.objects.order_by("-mes").first(),
             "historico": patrimonio.historico_para_grafico(),
         },

@@ -1,14 +1,18 @@
 """Cálculos do patrimônio.
 
-Patrimônio = saldos de todas as contas ativas + valor atual dos investimentos cadastrados.
+Patrimônio = saldos das contas ativas + valor atual dos investimentos cadastrados.
+Se um investimento está ligado a uma conta do tipo "Investimento", o valor aplicado dele
+já está dentro do saldo dessa conta: esse trecho sai do saldo e passa a valer o valor atual
+(assim o mesmo dinheiro não é contado duas vezes).
 Os saldos continuam sendo calculados (nunca guardados); só o histórico mensal é gravado.
 """
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from apps.dashboard.services import add_months, totais
+from apps.lancamentos.models import Lancamento
 
 from .models import Conta, Investimento, PatrimonioHistorico
 from .services import saldos
@@ -21,6 +25,17 @@ def composicao():
     contas = list(Conta.objects.filter(ativa=True))
     saldo_de = saldos(contas)
 
+    # Quanto de cada conta já virou posição (investimento cadastrado e ligado à conta).
+    aplicado_na_conta = {}
+    ligados = (
+        Investimento.objects.filter(conta__isnull=False)
+        .order_by()
+        .values_list("conta")
+        .annotate(t=Sum("valor_aplicado"))
+    )
+    for conta_id, total in ligados:
+        aplicado_na_conta[conta_id] = total or ZERO
+
     disponivel = reserva = caixa_investimento = beneficios = ZERO
     por_conta = []
     for conta in contas:
@@ -29,7 +44,8 @@ def composicao():
         if conta.tipo == Conta.Tipo.RESERVA:
             reserva += saldo
         elif conta.tipo == Conta.Tipo.INVESTIMENTO:
-            caixa_investimento += saldo
+            # só o que ainda NÃO virou posição; o resto entra pelo valor atual abaixo
+            caixa_investimento += saldo - aplicado_na_conta.get(conta.pk, ZERO)
         elif conta.tipo in Conta.TIPOS_BENEFICIO:
             beneficios += saldo
         else:  # corrente, poupança, carteira
@@ -51,6 +67,43 @@ def composicao():
         "rentabilidade": (atual - aplicado) / aplicado * 100 if aplicado else None,
         "total": disponivel + reserva + investimentos,
     }
+
+
+def movimentos_investimento(limite=15):
+    """Aportes (entrada) e retiradas (saída) das contas do tipo Investimento.
+
+    São as transferências que entram ou saem dessas contas. Transferência entre duas
+    contas de investimento não é aporte nem retirada, só muda o dinheiro de lugar.
+    """
+    ids = set(
+        Conta.objects.filter(tipo=Conta.Tipo.INVESTIMENTO, ativa=True).values_list("pk", flat=True)
+    )
+    vazio = {"itens": [], "aportes": ZERO, "retiradas": ZERO}
+    if not ids:
+        return vazio
+
+    transferencias = (
+        Lancamento.objects.filter(tipo=Lancamento.Tipo.TRANSFERENCIA)
+        .filter(Q(conta__in=ids) | Q(conta_destino__in=ids))
+        .select_related("conta", "conta_destino")
+        .order_by("-data", "-id")
+    )
+
+    itens, aportes, retiradas = [], ZERO, ZERO
+    for t in transferencias:
+        entra = t.conta_destino_id in ids
+        sai = t.conta_id in ids
+        if entra and not sai:
+            sentido = "aporte"
+            aportes += t.valor
+        elif sai and not entra:
+            sentido = "retirada"
+            retiradas += t.valor
+        else:
+            sentido = "interna"
+        itens.append({"lancamento": t, "sentido": sentido})
+
+    return {"itens": itens[:limite], "aportes": aportes, "retiradas": retiradas}
 
 
 def cobertura_da_reserva(reserva, hoje=None, meses=3):
