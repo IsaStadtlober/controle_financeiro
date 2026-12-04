@@ -1,10 +1,13 @@
 """Cálculos do patrimônio.
 
 Patrimônio = saldos das contas ativas + valor atual dos investimentos cadastrados.
-Se um investimento está ligado a uma conta do tipo "Investimento", o valor aplicado dele
-já está dentro do saldo dessa conta: esse trecho sai do saldo e passa a valer o valor atual
-(assim o mesmo dinheiro não é contado duas vezes).
-Os saldos continuam sendo calculados (nunca guardados); só o histórico mensal é gravado.
+
+Investimento ligado a uma conta do tipo "Investimento" (um por conta) é automático:
+vale o que você informou na última atualização + as transferências feitas na conta
+DEPOIS dessa data (aporte soma, retirada subtrai, tanto no aplicado quanto no atual).
+Todo o dinheiro dessa conta é considerado parte do investimento, então não é contado
+duas vezes. Os saldos das contas continuam sendo calculados (nunca guardados);
+só o histórico mensal é gravado.
 """
 from datetime import date
 from decimal import Decimal
@@ -20,39 +23,75 @@ from .services import saldos
 ZERO = Decimal("0")
 
 
+def eh_automatico(inv):
+    """True se o investimento acompanha as transferências da conta de investimento dele."""
+    if not inv.conta_id or inv.conta.tipo != Conta.Tipo.INVESTIMENTO:
+        return False
+    return not Investimento.objects.filter(conta_id=inv.conta_id).exclude(pk=inv.pk).exists()
+
+
+def _movimento_liquido(inv):
+    """Aportes menos retiradas da conta, feitos depois da última atualização do investimento."""
+    transferencias = Lancamento.objects.filter(
+        tipo=Lancamento.Tipo.TRANSFERENCIA, data__gt=inv.atualizado_em
+    )
+    entradas = transferencias.filter(conta_destino_id=inv.conta_id).aggregate(t=Sum("valor"))["t"] or ZERO
+    saidas = transferencias.filter(conta_id=inv.conta_id).aggregate(t=Sum("valor"))["t"] or ZERO
+    return entradas - saidas
+
+
+def efetivar(investimentos):
+    """Soma, SÓ EM MEMÓRIA (nada é salvo), os aportes/retiradas feitos depois da última atualização."""
+    for inv in investimentos:
+        if not inv.atualizado_em or not eh_automatico(inv):
+            continue
+        movimento = _movimento_liquido(inv)
+        inv.valor_aplicado = inv.valor_aplicado + movimento
+        inv.valor_atual = inv.valor_atual + movimento
+
+
+def posicoes():
+    """Investimentos já com os aportes/retiradas somados (para exibir e totalizar)."""
+    invs = list(Investimento.objects.select_related("conta"))
+    efetivar(invs)
+    return invs
+
+
 def composicao():
     """Divide o patrimônio em grupos: disponível, reserva, benefícios (VR/VA) e investimentos."""
     contas = list(Conta.objects.filter(ativa=True))
     saldo_de = saldos(contas)
 
-    # Quanto de cada conta já virou posição (investimento cadastrado e ligado à conta).
+    invs = posicoes()
+    automaticos = {inv.conta_id for inv in invs if eh_automatico(inv)}
+
+    # Contas de investimento com mais de um investimento (ou ligação manual): o que já
+    # virou posição (valor aplicado) sai do saldo da conta, para não contar duas vezes.
     aplicado_na_conta = {}
-    ligados = (
-        Investimento.objects.filter(conta__isnull=False)
-        .order_by()
-        .values_list("conta")
-        .annotate(t=Sum("valor_aplicado"))
-    )
-    for conta_id, total in ligados:
-        aplicado_na_conta[conta_id] = total or ZERO
+    for inv in invs:
+        if inv.conta_id and inv.conta_id not in automaticos:
+            aplicado_na_conta[inv.conta_id] = aplicado_na_conta.get(inv.conta_id, ZERO) + inv.valor_aplicado
+
+    # Nas contas automáticas, a lista de saldos mostra o valor atual (como no banco).
+    valor_exibido = {inv.conta_id: inv.valor_atual for inv in invs if inv.conta_id in automaticos}
 
     disponivel = reserva = caixa_investimento = beneficios = ZERO
     por_conta = []
     for conta in contas:
         saldo = saldo_de[conta.pk]
-        por_conta.append({"conta": conta, "saldo": saldo})
+        por_conta.append({"conta": conta, "saldo": valor_exibido.get(conta.pk, saldo)})
         if conta.tipo == Conta.Tipo.RESERVA:
             reserva += saldo
         elif conta.tipo == Conta.Tipo.INVESTIMENTO:
-            # só o que ainda NÃO virou posição; o resto entra pelo valor atual abaixo
-            caixa_investimento += saldo - aplicado_na_conta.get(conta.pk, ZERO)
+            if conta.pk not in automaticos:  # nas automáticas, tudo já está no valor atual
+                caixa_investimento += saldo - aplicado_na_conta.get(conta.pk, ZERO)
         elif conta.tipo in Conta.TIPOS_BENEFICIO:
             beneficios += saldo
         else:  # corrente, poupança, carteira
             disponivel += saldo
 
-    posicoes = Investimento.objects.aggregate(aplicado=Sum("valor_aplicado"), atual=Sum("valor_atual"))
-    aplicado, atual = posicoes["aplicado"] or ZERO, posicoes["atual"] or ZERO
+    aplicado = sum((i.valor_aplicado for i in invs), ZERO)
+    atual = sum((i.valor_atual for i in invs), ZERO)
     investimentos = caixa_investimento + atual
 
     return {

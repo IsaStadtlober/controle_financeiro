@@ -21,7 +21,7 @@ def index(request):
         {
             "comp": comp,
             "cobertura": patrimonio.cobertura_da_reserva(comp["reserva"]),
-            "investimentos": Investimento.objects.select_related("conta"),
+            "investimentos": patrimonio.posicoes(),
             "movimentos": patrimonio.movimentos_investimento(),
             "ultimo_registro": PatrimonioHistorico.objects.order_by("-mes").first(),
             "historico": patrimonio.historico_para_grafico(),
@@ -54,11 +54,12 @@ def investimento_novo(request):
 @login_required
 def investimento_editar(request, pk):
     obj = get_object_or_404(Investimento, pk=pk)
+    patrimonio.efetivar([obj])  # o formulário mostra os valores já somados com aportes/retiradas recentes
     form = InvestimentoForm(request.POST or None, instance=obj)
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False)
-        if {"valor_atual", "valor_aplicado"} & set(form.changed_data):
-            obj.atualizado_em = date.today()  # valores mudaram: registra a data da atualização
+        # Ao salvar, os valores passam a ser o novo ponto de partida: a data de hoje.
+        obj.atualizado_em = date.today()
         obj.save()
         messages.success(request, "Investimento atualizado.")
         return redirect("patrimonio:index")
