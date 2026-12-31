@@ -44,11 +44,20 @@
     </div>
   </div>
 
-  <!-- Abas de status -->
-  <div class="flex flex-wrap gap-2">
-    {% for chave, rotulo in status_opcoes.items %}
-      <a href="?status={{ chave }}" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors {% if chave == status %}bg-brand-600 text-white{% else %}bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %}">{{ rotulo }}</a>
-    {% endfor %}
+  <!-- Abas: período e status -->
+  <div class="space-y-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Período</span>
+      {% for chave, rotulo in periodo_opcoes.items %}
+        <a href="?status={{ status }}&periodo={{ chave }}" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors {% if chave == periodo %}bg-brand-600 text-white{% else %}bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %}">{{ rotulo }}</a>
+      {% endfor %}
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Status</span>
+      {% for chave, rotulo in status_opcoes.items %}
+        <a href="?status={{ chave }}&periodo={{ periodo }}" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors {% if chave == status %}bg-brand-600 text-white{% else %}bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %}">{{ rotulo }}</a>
+      {% endfor %}
+    </div>
   </div>
 
   <!-- Tabela -->
@@ -108,7 +117,10 @@
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="6" class="p-6 text-center text-slate-400">Nenhuma conta nesta lista.</td></tr>
+          <tr><td colspan="6" class="p-6 text-center text-slate-400">
+            Nenhuma conta nesta lista.
+            {% if periodo == "mes" %}<br><a href="?status={{ status }}&periodo=proximos" class="text-brand-600 hover:underline">Ver os próximos meses</a>{% endif %}
+          </td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -116,9 +128,9 @@
   </div>
 
   <nav class="flex items-center justify-center gap-4 text-sm text-slate-500">
-    {% if pagina.has_previous %}<a class="px-3 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800" href="?status={{ status }}&pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
+    {% if pagina.has_previous %}<a class="px-3 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800" href="?status={{ status }}&periodo={{ periodo }}&pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
     <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
-    {% if pagina.has_next %}<a class="px-3 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800" href="?status={{ status }}&pagina={{ pagina.next_page_number }}">Próxima →</a>{% endif %}
+    {% if pagina.has_next %}<a class="px-3 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800" href="?status={{ status }}&periodo={{ periodo }}&pagina={{ pagina.next_page_number }}">Próxima →</a>{% endif %}
   </nav>
 </div>
 {% endblock %}

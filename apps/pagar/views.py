@@ -18,6 +18,12 @@ STATUS = {
     "todas": "Todas",
 }
 
+PERIODOS = {
+    "mes": "Mês atual",
+    "proximos": "Próximos meses",
+    "todos": "Todos",
+}
+
 
 @login_required
 def lista(request):
@@ -25,8 +31,22 @@ def lista(request):
     status = request.GET.get("status", "abertas")
     if status not in STATUS:
         status = "abertas"
+    periodo = request.GET.get("periodo", "mes")
+    if periodo not in PERIODOS:
+        periodo = "mes"
 
     qs = ContaPagar.objects.select_related("categoria", "conta")
+
+    # Período: mês atual (mais as contas em aberto que já venceram), próximos meses ou todos.
+    primeiro_do_proximo_mes = (hoje.replace(day=1) + timedelta(days=32)).replace(day=1)
+    if periodo == "mes":
+        qs = qs.filter(
+            Q(vencimento__year=hoje.year, vencimento__month=hoje.month)
+            | Q(pago_em__isnull=True, vencimento__lt=hoje)
+        )
+    elif periodo == "proximos":
+        qs = qs.filter(vencimento__gte=primeiro_do_proximo_mes)
+
     if status == "abertas":
         qs = qs.filter(pago_em__isnull=True).order_by("vencimento")
     elif status == "atrasadas":
@@ -60,7 +80,14 @@ def lista(request):
     return render(
         request,
         "pagar/lista.html",
-        {"pagina": pagina, "status": status, "status_opcoes": STATUS, "resumo": resumo},
+        {
+            "pagina": pagina,
+            "status": status,
+            "status_opcoes": STATUS,
+            "periodo": periodo,
+            "periodo_opcoes": PERIODOS,
+            "resumo": resumo,
+        },
     )
 
 
