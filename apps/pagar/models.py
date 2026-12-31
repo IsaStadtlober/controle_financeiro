@@ -10,7 +10,10 @@ class Recorrencia(models.Model):
         SEMANAL = "semanal", "Semanal"
 
     descricao = models.CharField(max_length=255)
-    valor = models.DecimalField(max_digits=14, decimal_places=2)
+    valor = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True,
+        help_text="Opcional. Deixe em branco se o valor muda todo mês.",
+    )
     categoria = models.ForeignKey("lancamentos.Categoria", on_delete=models.PROTECT)
     conta = models.ForeignKey("contas.Conta", on_delete=models.PROTECT)
     frequencia = models.CharField(
@@ -64,6 +67,11 @@ class ContaPagar(models.Model):
             return "paga"
         return "atrasada" if self.vencimento < date.today() else "a_vencer"
 
+    @property
+    def a_definir(self):
+        """Conta de recorrência sem valor informado ainda (guardada com valor 0)."""
+        return not self.pago_em and self.valor <= 0
+
     @transaction.atomic
     def pagar(self, conta=None, data=None):
         """Marca como paga e cria o lançamento de despesa correspondente."""
@@ -71,6 +79,8 @@ class ContaPagar(models.Model):
 
         if self.pago_em:
             return self.lancamento
+        if self.valor <= 0:
+            raise ValueError("Informe o valor da conta antes de pagar.")
         conta = conta or self.conta
         if conta is None:
             raise ValueError("Informe a conta usada no pagamento.")
@@ -86,7 +96,7 @@ class ContaPagar(models.Model):
         self.conta, self.lancamento, self.pago_em = conta, lanc, data
         self.save(update_fields=["conta", "lancamento", "pago_em"])
         return lanc
-    
+
     @transaction.atomic
     def desfazer_pagamento(self):
         """Volta a conta para "em aberto" e apaga o lançamento que o pagamento criou."""

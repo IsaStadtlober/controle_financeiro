@@ -58,7 +58,8 @@ class RecorrenciaForm(forms.ModelForm):
         fields = ["descricao", "valor", "categoria", "conta", "frequencia",
                   "dia_vencimento", "inicio", "fim", "ativa"]
         widgets = {"inicio": _widget_data(), "fim": _widget_data()}
-        labels = {"descricao": "Descrição", "conta": "Conta usada no pagamento",
+        labels = {"descricao": "Descrição", "valor": "Valor (opcional)",
+                  "conta": "Conta usada no pagamento",
                   "inicio": "Início", "fim": "Fim (opcional)", "ativa": "Recorrência ativa"}
 
     def __init__(self, *args, **kwargs):
@@ -67,6 +68,11 @@ class RecorrenciaForm(forms.ModelForm):
         self.fields["fim"].input_formats = FORMATOS_DATA
         self.fields["categoria"].queryset = Categoria.objects.filter(tipo="despesa")
         self.fields["conta"].queryset = Conta.objects.filter(ativa=True)
+        self.fields["valor"].required = False
+        self.fields["valor"].widget.attrs["placeholder"] = "Deixe em branco se o valor muda todo mês"
+        self.fields["valor"].help_text = (
+            "Sem valor, a conta de cada mês aparece como “A definir” até você informar o valor."
+        )
         estilizar(self)
         self.fields["ativa"].widget.attrs["class"] = "h-4 w-4 rounded border-slate-300 accent-green-600"
 
@@ -77,5 +83,5 @@ class RecorrenciaForm(forms.ModelForm):
             self.add_error("fim", "O fim não pode ser antes do início.")
         valor = cleaned.get("valor")
         if valor is not None and valor <= 0:
-            self.add_error("valor", "O valor deve ser maior que zero.")
+            self.add_error("valor", "O valor deve ser maior que zero (ou deixe em branco).")
         return cleaned

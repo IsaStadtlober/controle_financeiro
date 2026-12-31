@@ -1,5 +1,6 @@
 import calendar
 from datetime import date, timedelta
+from decimal import Decimal
 
 from .models import ContaPagar, Recorrencia
 
@@ -39,7 +40,8 @@ def vencimentos(rec, ate):
 
 def gerar_contas(meses=3):
     """Cria as contas a pagar das recorrências ativas para os próximos meses.
-    Pode rodar quantas vezes quiser: não duplica. Devolve quantas foram criadas."""
+    Pode rodar quantas vezes quiser: não duplica. Devolve quantas foram criadas.
+    Recorrência sem valor gera contas com valor 0, que aparecem como "A definir"."""
     hoje = date.today()
     ate = _primeiro_dia(hoje.replace(day=1), meses + 1) - timedelta(days=1)
     criadas = 0
@@ -53,7 +55,7 @@ def gerar_contas(meses=3):
                 vencimento=venc,
                 defaults={
                     "descricao": rec.descricao,
-                    "valor": rec.valor,
+                    "valor": rec.valor if rec.valor is not None else Decimal("0"),
                     "categoria": rec.categoria,
                     "conta": rec.conta,
                 },
