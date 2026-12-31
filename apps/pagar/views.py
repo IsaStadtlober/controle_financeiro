@@ -24,6 +24,15 @@ PERIODOS = {
     "todos": "Todos",
 }
 
+MESES = [
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+]
+
+
+def _rotulo_mes(data):
+    return f"{MESES[data.month - 1]} de {data.year}"
+
 
 @login_required
 def lista(request):
@@ -76,12 +85,35 @@ def lista(request):
         quinzena2=do_mes.filter(vencimento__day__gte=15).aggregate(t=Sum("valor"))["t"],
     )
 
+    # Total e quantidade de cada mês, somando toda a lista filtrada (não só a página atual).
+    total_do_mes, qtd_do_mes = {}, {}
+    for vencimento, valor in qs.values_list("vencimento", "valor"):
+        chave = (vencimento.year, vencimento.month)
+        total_do_mes[chave] = total_do_mes.get(chave, 0) + valor
+        qtd_do_mes[chave] = qtd_do_mes.get(chave, 0) + 1
+
     pagina = Paginator(qs, 25).get_page(request.GET.get("pagina"))
+
+    # Agrupa as contas da página por mês de vencimento.
+    grupos = []
+    for conta in pagina:
+        chave = (conta.vencimento.year, conta.vencimento.month)
+        if not grupos or grupos[-1]["chave"] != chave:
+            grupos.append({
+                "chave": chave,
+                "rotulo": _rotulo_mes(conta.vencimento),
+                "total": total_do_mes[chave],
+                "qtd": qtd_do_mes[chave],
+                "contas": [],
+            })
+        grupos[-1]["contas"].append(conta)
+
     return render(
         request,
         "pagar/lista.html",
         {
             "pagina": pagina,
+            "grupos": grupos,
             "status": status,
             "status_opcoes": STATUS,
             "periodo": periodo,
